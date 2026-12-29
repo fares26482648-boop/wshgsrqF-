@@ -1,0 +1,15 @@
+# Google Cloud Scheduler configuration (deploy via gcloud scheduler jobs create http)
+name: fb-ai-manager-publish-scheduler
+schedule: "*/5 * * * *"
+timeZone: "Africa/Cairo"
+httpTarget:
+  uri: "https://YOUR_CLOUD_RUN_URL/api/jobs/run-scheduled"
+  httpMethod: POST
+  headers:
+    Content-Type: "application/json"
+    X-Scheduler-Secret: "SET_FROM_SECRET_MANAGER"
+  body: "{}"
+retryConfig:
+  retryCount: 2
+  minBackoffDuration: "10s"
+  maxBackoffDuration: "60s"

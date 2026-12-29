@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile scoped strictly to the owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "language": { "type": "string", "enum": ["ar", "en"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "ConnectedAccount": {
+      "title": "ConnectedAccount",
+      "description": "Public connection metadata for a user's official Meta OAuth account. Tokens stay strictly in server_tokens.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fbUserId": { "type": "string" },
+        "fbUserName": { "type": "string" },
+        "fbAvatarUrl": { "type": "string" },
+        "connectionStatus": { "type": "string", "enum": ["CONNECTED", "EXPIRED", "DISCONNECTED", "REAUTH_REQUIRED"] },
+        "grantedScopes": { "type": "string", "description": "List of granted Meta permission scopes" },
+        "missingScopes": { "type": "string", "description": "List of missing Meta permission scopes" },
+        "tokenExpiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fbUserId", "fbUserName", "connectionStatus", "createdAt", "updatedAt"]
+    },
+    "FacebookPage": {
+      "title": "FacebookPage",
+      "description": "A Facebook Business page managed by the user via official Meta Graph API.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "pageId": { "type": "string" },
+        "pageName": { "type": "string" },
+        "category": { "type": "string" },
+        "pictureUrl": { "type": "string" },
+        "followersCount": { "type": "number" },
+        "fanCount": { "type": "number" },
+        "selected": { "type": "boolean" },
+        "autoPublishEnabled": { "type": "boolean" },
+        "engagementRate": { "type": "number" },
+        "weeklyReach": { "type": "number" },
+        "pageTasks": { "type": "string", "description": "Granted tasks list" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "pageId", "pageName", "followersCount", "fanCount", "selected", "autoPublishEnabled", "createdAt", "updatedAt"]
+    },
+    "ScheduledPost": {
+      "title": "ScheduledPost",
+      "description": "Post queued for real publishing to a Facebook Business Page via Cloud Run backend.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "pageId": { "type": "string" },
+        "pageName": { "type": "string" },
+        "content": { "type": "string" },
+        "postType": { "type": "string", "enum": ["TEXT", "IMAGE", "MARKETING"] },
+        "dialect": { "type": "string", "enum": ["STANDARD_AR", "EGYPTIAN_AR", "MIXED"] },
+        "hashtags": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "scheduledDate": { "type": "string" },
+        "scheduledTime": { "type": "string" },
+        "scheduledForEpochMs": { "type": "number" },
+        "dailyLimit": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "SCHEDULED", "PUBLISHING", "PUBLISHED", "FAILED", "CANCELLED"] },
+        "publishedPermalink": { "type": "string" },
+        "fbPostId": { "type": "string" },
+        "errorMessage": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "pageId", "pageName", "content", "postType", "status", "scheduledDate", "scheduledTime", "scheduledForEpochMs", "idempotencyKey", "createdAt", "updatedAt"]
+    },
+    "PublishedPost": {
+      "title": "PublishedPost",
+      "description": "Successfully published Facebook Page post fetched or logged after Graph API publishing.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "pageId": { "type": "string" },
+        "pageName": { "type": "string" },
+        "fbPostId": { "type": "string" },
+        "content": { "type": "string" },
+        "postType": { "type": "string", "enum": ["TEXT", "IMAGE", "MARKETING"] },
+        "permalink": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "likesCount": { "type": "number" },
+        "commentsCount": { "type": "number" },
+        "sharesCount": { "type": "number" },
+        "reachCount": { "type": "number" },
+        "publishedAtEpochMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "pageId", "fbPostId", "content", "postType", "createdAt", "updatedAt"]
+    },
+    "PageComment": {
+      "title": "PageComment",
+      "description": "Facebook Page comment retrieved via Graph API with AI classification and reply history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "pageId": { "type": "string" },
+        "fbCommentId": { "type": "string" },
+        "fbPostId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "message": { "type": "string" },
+        "commentDate": { "type": "string" },
+        "category": { "type": "string", "enum": ["QUESTION", "COMPLIMENT", "COMPLAINT", "PURCHASE", "SPAM", "GENERAL"] },
+        "aiSuggestedReply": { "type": "string" },
+        "replyText": { "type": "string" },
+        "replied": { "type": "boolean" },
+        "hidden": { "type": "boolean" },
+        "permissionStatus": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "pageId", "fbCommentId", "authorName", "message", "category", "replied", "hidden", "createdAt", "updatedAt"]
+    },
+    "PageMessage": {
+      "title": "PageMessage",
+      "description": "Facebook Messenger conversation item scoped to official Meta messaging window policies.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "pageId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderPsid": { "type": "string" },
+        "lastMessage": { "type": "string" },
+        "category": { "type": "string", "enum": ["FAQ", "ORDER", "SUPPORT", "PRICE", "GENERAL"] },
+        "aiSuggestedReply": { "type": "string" },
+        "lastReplyText": { "type": "string" },
+        "replied": { "type": "boolean" },
+        "withinReplyWindow": { "type": "boolean" },
+        "lastMessageAtEpochMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "pageId", "conversationId", "senderName", "lastMessage", "category", "replied", "withinReplyWindow", "createdAt", "updatedAt"]
+    },
+    "AnalyticsSnapshot": {
+      "title": "AnalyticsSnapshot",
+      "description": "Real analytics snapshot fetched from Meta Graph API for a managed page.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "pageId": { "type": "string" },
+        "period": { "type": "string", "enum": ["WEEK", "MONTH"] },
+        "followersCount": { "type": "number" },
+        "postsCount": { "type": "number" },
+        "reachCount": { "type": "number" },
+        "impressionsCount": { "type": "number" },
+        "engagementRate": { "type": "number" },
+        "seriesLabels": { "type": "string" },
+        "seriesValues": { "type": "string" },
+        "topPostSummary": { "type": "string" },
+        "insightsPermissionAvailable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "pageId", "period", "followersCount", "postsCount", "reachCount", "engagementRate", "insightsPermissionAvailable", "createdAt", "updatedAt"]
+    },
+    "AutomationSettings": {
+      "title": "AutomationSettings",
+      "description": "Per-user automation, FAQ rules, AI tone, and emergency kill-switch settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "globalAutomationPaused": { "type": "boolean" },
+        "autoPublishEnabled": { "type": "boolean" },
+        "autoReplyComments": { "type": "boolean" },
+        "autoReplyMessages": { "type": "boolean" },
+        "dailyPostLimit": { "type": "number" },
+        "defaultDialect": { "type": "string", "enum": ["STANDARD_AR", "EGYPTIAN_AR", "MIXED"] },
+        "businessInfo": { "type": "string" },
+        "faqRules": { "type": "string" },
+        "notificationsEnabled": { "type": "boolean" },
+        "backendBaseUrl": { "type": "string" },
+        "metaAppId": { "type": "string" },
+        "darkMode": { "type": "boolean" },
+        "language": { "type": "string", "enum": ["ar", "en"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "globalAutomationPaused", "autoPublishEnabled", "autoReplyComments", "autoReplyMessages", "dailyPostLimit", "defaultDialect", "notificationsEnabled", "darkMode", "language", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit log of every scheduling, publishing, AI, reply, and error event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "pageId": { "type": "string" },
+        "pageName": { "type": "string" },
+        "postType": { "type": "string" },
+        "action": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "SCHEDULED", "PUBLISHED", "FAILED", "CANCELLED"] },
+        "permalink": { "type": "string" },
+        "reason": { "type": "string" },
+        "postCreatedAtLabel": { "type": "string" },
+        "publishedAtLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "action", "status", "createdAt", "updatedAt"]
+    },
+    "FacebookGroupPlan": {
+      "title": "FacebookGroupPlan",
+      "description": "Saved Facebook groups and AI-prepared content drafts (no unauthorized automated group posting).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "groupName": { "type": "string" },
+        "groupUrl": { "type": "string" },
+        "category": { "type": "string" },
+        "draftContent": { "type": "string" },
+        "targetScheduleLabel": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "groupName", "groupUrl", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Per-user profile document"
+    },
+    "/connected_accounts/{accountId}": {
+      "schema": { "$ref": "ConnectedAccount" },
+      "description": "Safe Meta OAuth account metadata (tokens isolated in server_tokens)"
+    },
+    "/facebook_pages/{pageDocId}": {
+      "schema": { "$ref": "FacebookPage" },
+      "description": "Connected Facebook Business Pages"
+    },
+    "/scheduled_posts/{postId}": {
+      "schema": { "$ref": "ScheduledPost" },
+      "description": "Scheduled and auto-published posts queue"
+    },
+    "/published_posts/{postId}": {
+      "schema": { "$ref": "PublishedPost" },
+      "description": "Published Facebook posts archive"
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "PageComment" },
+      "description": "Synced Facebook Page comments"
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "PageMessage" },
+      "description": "Synced Facebook Page Messenger conversations"
+    },
+    "/analytics/{analyticsId}": {
+      "schema": { "$ref": "AnalyticsSnapshot" },
+      "description": "Weekly and monthly Meta Graph API analytics snapshots"
+    },
+    "/automation_settings/{userId}": {
+      "schema": { "$ref": "AutomationSettings" },
+      "description": "Per-user automation, FAQ, and global kill-switch configuration"
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "ActivityLog" },
+      "description": "Immutable operational audit logs"
+    },
+    "/facebook_groups/{groupId}": {
+      "schema": { "$ref": "FacebookGroupPlan" },
+      "description": "Saved Facebook groups and AI content preparation plans"
+    }
+  }
+}

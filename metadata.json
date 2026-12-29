@@ -1,0 +1,6 @@
+{
+  "name": "Facebook AI Manager",
+  "description": "إدارة ذكية وحقيقية لصفحات Facebook Business بالذكاء الاصطناعي والربط الرسمي عبر Meta Graph API وFirebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

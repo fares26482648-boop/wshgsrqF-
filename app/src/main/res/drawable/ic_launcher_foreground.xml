@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bold geometric F monogram inside safe 66dp zone -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M41,79 L41,56 L33,56 L33,46 L41,46 L41,38 C41,30.5 45.8,26 53.5,26 L63,26 L63,36 L55.8,36 C53.0,36 51.8,37.3 51.8,40.2 L51.8,46 L62.5,46 L61.0,56 L51.8,56 L51.8,79 Z" />
+    <!-- Crisp AI 4-point neural sparkle -->
+    <path
+        android:fillColor="#5CE1E6"
+        android:pathData="M71,24 L73.2,30.8 L80,33 L73.2,35.2 L71,42 L68.8,35.2 L62,33 L68.8,30.8 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M79,43 L80.1,46.4 L83.5,47.5 L80.1,48.6 L79,52 L77.9,48.6 L74.5,47.5 L77.9,46.4 Z" />
+</vector>

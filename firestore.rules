@@ -1,0 +1,427 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- 0. Global Default-Deny Safety Net ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- 1. Hardened Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwnerUid(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, key) {
+      return !(key in data) || (data[key] is int || data[key] is float);
+    }
+
+    function isValidOptionalBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isValidOptionalStringList(data, key, maxItems) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxItems &&
+        (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    function isValidOptionalNumberList(data, key, maxItems) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxItems &&
+        (data[key].size() == 0 || data[key][0] is int || data[key][0] is float)
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUrl(url) {
+      return url is string && url.size() <= 1000 &&
+        (url.size() == 0 || url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    // --- 2. Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidOptionalString(data, 'email', 254) &&
+        (!( 'photoUrl' in data) || isValidUrl(data.photoUrl)) &&
+        (!('language' in data) || data.language in ['ar', 'en']) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidConnectedAccount(data) {
+      return data.userId == request.auth.uid &&
+        data.fbUserId is string && data.fbUserId.size() >= 1 && data.fbUserId.size() <= 128 &&
+        data.fbUserName is string && data.fbUserName.size() >= 1 && data.fbUserName.size() <= 150 &&
+        (!('fbAvatarUrl' in data) || isValidUrl(data.fbAvatarUrl)) &&
+        data.connectionStatus in ['CONNECTED', 'EXPIRED', 'DISCONNECTED', 'REAUTH_REQUIRED'] &&
+        isValidOptionalStringList(data, 'grantedScopes', 50) &&
+        isValidOptionalStringList(data, 'missingScopes', 50) &&
+        (!('tokenExpiresAt' in data) || data.tokenExpiresAt is timestamp) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFacebookPage(data) {
+      return data.userId == request.auth.uid &&
+        data.pageId is string && data.pageId.size() >= 1 && data.pageId.size() <= 128 &&
+        data.pageName is string && data.pageName.size() >= 1 && data.pageName.size() <= 200 &&
+        isValidOptionalString(data, 'category', 120) &&
+        (!('pictureUrl' in data) || isValidUrl(data.pictureUrl)) &&
+        (data.followersCount is int || data.followersCount is float) && data.followersCount >= 0 &&
+        (data.fanCount is int || data.fanCount is float) && data.fanCount >= 0 &&
+        data.selected is bool &&
+        data.autoPublishEnabled is bool &&
+        isValidOptionalNumber(data, 'engagementRate') &&
+        isValidOptionalNumber(data, 'weeklyReach') &&
+        isValidOptionalStringList(data, 'pageTasks', 30) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidScheduledPost(data) {
+      return data.userId == request.auth.uid &&
+        data.pageId is string && data.pageId.size() >= 1 && data.pageId.size() <= 128 &&
+        data.pageName is string && data.pageName.size() >= 1 && data.pageName.size() <= 200 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 5000 &&
+        data.postType in ['TEXT', 'IMAGE', 'MARKETING'] &&
+        (!('dialect' in data) || data.dialect in ['STANDARD_AR', 'EGYPTIAN_AR', 'MIXED']) &&
+        isValidOptionalString(data, 'hashtags', 1000) &&
+        (!('imageUrl' in data) || isValidUrl(data.imageUrl)) &&
+        data.scheduledDate is string && data.scheduledDate.size() >= 1 && data.scheduledDate.size() <= 30 &&
+        data.scheduledTime is string && data.scheduledTime.size() >= 1 && data.scheduledTime.size() <= 20 &&
+        (data.scheduledForEpochMs is int || data.scheduledForEpochMs is float) &&
+        isValidOptionalNumber(data, 'dailyLimit') &&
+        data.status in ['PENDING', 'SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'FAILED', 'CANCELLED'] &&
+        (!('publishedPermalink' in data) || isValidUrl(data.publishedPermalink)) &&
+        isValidOptionalString(data, 'fbPostId', 128) &&
+        isValidOptionalString(data, 'errorMessage', 1000) &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 4 && data.idempotencyKey.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPublishedPost(data) {
+      return data.userId == request.auth.uid &&
+        data.pageId is string && data.pageId.size() >= 1 && data.pageId.size() <= 128 &&
+        isValidOptionalString(data, 'pageName', 200) &&
+        data.fbPostId is string && data.fbPostId.size() >= 1 && data.fbPostId.size() <= 128 &&
+        data.content is string && data.content.size() <= 5000 &&
+        data.postType in ['TEXT', 'IMAGE', 'MARKETING'] &&
+        (!('permalink' in data) || isValidUrl(data.permalink)) &&
+        (!('imageUrl' in data) || isValidUrl(data.imageUrl)) &&
+        isValidOptionalNumber(data, 'likesCount') &&
+        isValidOptionalNumber(data, 'commentsCount') &&
+        isValidOptionalNumber(data, 'sharesCount') &&
+        isValidOptionalNumber(data, 'reachCount') &&
+        isValidOptionalNumber(data, 'publishedAtEpochMs') &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPageComment(data) {
+      return data.userId == request.auth.uid &&
+        data.pageId is string && data.pageId.size() >= 1 && data.pageId.size() <= 128 &&
+        data.fbCommentId is string && data.fbCommentId.size() >= 1 && data.fbCommentId.size() <= 128 &&
+        isValidOptionalString(data, 'fbPostId', 128) &&
+        data.authorName is string && data.authorName.size() <= 150 &&
+        data.message is string && data.message.size() <= 4000 &&
+        isValidOptionalString(data, 'commentDate', 60) &&
+        data.category in ['QUESTION', 'COMPLIMENT', 'COMPLAINT', 'PURCHASE', 'SPAM', 'GENERAL'] &&
+        isValidOptionalString(data, 'aiSuggestedReply', 2000) &&
+        isValidOptionalString(data, 'replyText', 2000) &&
+        data.replied is bool &&
+        data.hidden is bool &&
+        isValidOptionalString(data, 'permissionStatus', 120) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPageMessage(data) {
+      return data.userId == request.auth.uid &&
+        data.pageId is string && data.pageId.size() >= 1 && data.pageId.size() <= 128 &&
+        data.conversationId is string && data.conversationId.size() >= 1 && data.conversationId.size() <= 128 &&
+        data.senderName is string && data.senderName.size() <= 150 &&
+        isValidOptionalString(data, 'senderPsid', 128) &&
+        data.lastMessage is string && data.lastMessage.size() <= 4000 &&
+        data.category in ['FAQ', 'ORDER', 'SUPPORT', 'PRICE', 'GENERAL'] &&
+        isValidOptionalString(data, 'aiSuggestedReply', 2000) &&
+        isValidOptionalString(data, 'lastReplyText', 2000) &&
+        data.replied is bool &&
+        data.withinReplyWindow is bool &&
+        isValidOptionalNumber(data, 'lastMessageAtEpochMs') &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnalytics(data) {
+      return data.userId == request.auth.uid &&
+        data.pageId is string && data.pageId.size() >= 1 && data.pageId.size() <= 128 &&
+        data.period in ['WEEK', 'MONTH'] &&
+        (data.followersCount is int || data.followersCount is float) && data.followersCount >= 0 &&
+        (data.postsCount is int || data.postsCount is float) && data.postsCount >= 0 &&
+        (data.reachCount is int || data.reachCount is float) && data.reachCount >= 0 &&
+        isValidOptionalNumber(data, 'impressionsCount') &&
+        (data.engagementRate is int || data.engagementRate is float) && data.engagementRate >= 0 &&
+        isValidOptionalStringList(data, 'seriesLabels', 31) &&
+        isValidOptionalNumberList(data, 'seriesValues', 31) &&
+        isValidOptionalString(data, 'topPostSummary', 600) &&
+        data.insightsPermissionAvailable is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAutomationSettings(data) {
+      return data.userId == request.auth.uid &&
+        data.globalAutomationPaused is bool &&
+        data.autoPublishEnabled is bool &&
+        data.autoReplyComments is bool &&
+        data.autoReplyMessages is bool &&
+        (data.dailyPostLimit is int || data.dailyPostLimit is float) &&
+        data.dailyPostLimit >= 1 && data.dailyPostLimit <= 50 &&
+        data.defaultDialect in ['STANDARD_AR', 'EGYPTIAN_AR', 'MIXED'] &&
+        isValidOptionalString(data, 'businessInfo', 2000) &&
+        isValidOptionalString(data, 'faqRules', 3000) &&
+        data.notificationsEnabled is bool &&
+        (!('backendBaseUrl' in data) || isValidUrl(data.backendBaseUrl)) &&
+        isValidOptionalString(data, 'metaAppId', 128) &&
+        data.darkMode is bool &&
+        data.language in ['ar', 'en'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidActivityLog(data) {
+      return data.userId == request.auth.uid &&
+        isValidOptionalString(data, 'pageId', 128) &&
+        isValidOptionalString(data, 'pageName', 200) &&
+        isValidOptionalString(data, 'postType', 60) &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 300 &&
+        data.status in ['PENDING', 'SCHEDULED', 'PUBLISHED', 'FAILED', 'CANCELLED'] &&
+        (!('permalink' in data) || isValidUrl(data.permalink)) &&
+        isValidOptionalString(data, 'reason', 1000) &&
+        isValidOptionalString(data, 'postCreatedAtLabel', 60) &&
+        isValidOptionalString(data, 'publishedAtLabel', 60) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFacebookGroup(data) {
+      return data.userId == request.auth.uid &&
+        data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 200 &&
+        isValidUrl(data.groupUrl) && data.groupUrl.size() >= 8 &&
+        isValidOptionalString(data, 'category', 120) &&
+        isValidOptionalString(data, 'draftContent', 5000) &&
+        isValidOptionalString(data, 'targetScheduleLabel', 120) &&
+        isValidOptionalString(data, 'notes', 1500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 3. Server-Only Encrypted Token Vault (NEVER accessible to clients) ---
+    match /server_tokens/{tokenId} {
+      allow read, write: if false;
+    }
+
+    // --- 4. User-Scoped Collections ---
+    match /users/{userId} {
+      allow get: if isOwnerUid(userId) && isValidId(userId);
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isOwnerUid(userId) && isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'language', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+      allow update: if isOwnerUid(userId) && isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'language', 'updatedAt']);
+      allow delete: if isOwnerUid(userId) && isValidId(userId);
+    }
+
+    match /connected_accounts/{accountId} {
+      allow get: if isSignedIn() && isValidId(accountId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(accountId) &&
+        incoming().keys().hasAll(['userId', 'fbUserId', 'fbUserName', 'connectionStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'fbUserId', 'fbUserName', 'fbAvatarUrl', 'connectionStatus', 'grantedScopes', 'missingScopes', 'tokenExpiresAt', 'createdAt', 'updatedAt']) &&
+        isValidConnectedAccount(incoming());
+      allow update: if isSignedIn() && isValidId(accountId) &&
+        isValidConnectedAccount(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['fbUserName', 'fbAvatarUrl', 'connectionStatus', 'grantedScopes', 'missingScopes', 'tokenExpiresAt', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(accountId) && existing().userId == request.auth.uid;
+    }
+
+    match /facebook_pages/{pageDocId} {
+      allow get: if isSignedIn() && isValidId(pageDocId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(pageDocId) &&
+        incoming().keys().hasAll(['userId', 'pageId', 'pageName', 'followersCount', 'fanCount', 'selected', 'autoPublishEnabled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'pageId', 'pageName', 'category', 'pictureUrl', 'followersCount', 'fanCount', 'selected', 'autoPublishEnabled', 'engagementRate', 'weeklyReach', 'pageTasks', 'createdAt', 'updatedAt']) &&
+        isValidFacebookPage(incoming());
+      allow update: if isSignedIn() && isValidId(pageDocId) &&
+        isValidFacebookPage(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['pageName', 'category', 'pictureUrl', 'followersCount', 'fanCount', 'selected', 'autoPublishEnabled', 'engagementRate', 'weeklyReach', 'pageTasks', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(pageDocId) && existing().userId == request.auth.uid;
+    }
+
+    match /scheduled_posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(postId) &&
+        incoming().keys().hasAll(['userId', 'pageId', 'pageName', 'content', 'postType', 'scheduledDate', 'scheduledTime', 'scheduledForEpochMs', 'status', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'pageId', 'pageName', 'content', 'postType', 'dialect', 'hashtags', 'imageUrl', 'scheduledDate', 'scheduledTime', 'scheduledForEpochMs', 'dailyLimit', 'status', 'publishedPermalink', 'fbPostId', 'errorMessage', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        isValidScheduledPost(incoming());
+      // Terminal state lock: PUBLISHED posts cannot be overwritten from client SDK
+      allow update: if isSignedIn() && isValidId(postId) &&
+        isValidScheduledPost(incoming()) &&
+        existing().userId == request.auth.uid &&
+        existing().status != 'PUBLISHED' &&
+        incoming().userId == existing().userId &&
+        incoming().idempotencyKey == existing().idempotencyKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['content', 'postType', 'dialect', 'hashtags', 'imageUrl', 'scheduledDate', 'scheduledTime', 'scheduledForEpochMs', 'dailyLimit', 'status', 'errorMessage', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(postId) && existing().userId == request.auth.uid;
+    }
+
+    match /published_posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(postId) &&
+        incoming().keys().hasAll(['userId', 'pageId', 'fbPostId', 'content', 'postType', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'pageId', 'pageName', 'fbPostId', 'content', 'postType', 'permalink', 'imageUrl', 'likesCount', 'commentsCount', 'sharesCount', 'reachCount', 'publishedAtEpochMs', 'createdAt', 'updatedAt']) &&
+        isValidPublishedPost(incoming());
+      allow update: if isSignedIn() && isValidId(postId) &&
+        isValidPublishedPost(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'reachCount', 'permalink', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(postId) && existing().userId == request.auth.uid;
+    }
+
+    match /comments/{commentId} {
+      allow get: if isSignedIn() && isValidId(commentId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(commentId) &&
+        incoming().keys().hasAll(['userId', 'pageId', 'fbCommentId', 'authorName', 'message', 'category', 'replied', 'hidden', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'pageId', 'fbCommentId', 'fbPostId', 'authorName', 'message', 'commentDate', 'category', 'aiSuggestedReply', 'replyText', 'replied', 'hidden', 'permissionStatus', 'createdAt', 'updatedAt']) &&
+        isValidPageComment(incoming());
+      allow update: if isSignedIn() && isValidId(commentId) &&
+        isValidPageComment(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['category', 'aiSuggestedReply', 'replyText', 'replied', 'hidden', 'permissionStatus', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(commentId) && existing().userId == request.auth.uid;
+    }
+
+    match /messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(messageId) &&
+        incoming().keys().hasAll(['userId', 'pageId', 'conversationId', 'senderName', 'lastMessage', 'category', 'replied', 'withinReplyWindow', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'pageId', 'conversationId', 'senderName', 'senderPsid', 'lastMessage', 'category', 'aiSuggestedReply', 'lastReplyText', 'replied', 'withinReplyWindow', 'lastMessageAtEpochMs', 'createdAt', 'updatedAt']) &&
+        isValidPageMessage(incoming());
+      allow update: if isSignedIn() && isValidId(messageId) &&
+        isValidPageMessage(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['category', 'aiSuggestedReply', 'lastReplyText', 'replied', 'withinReplyWindow', 'lastMessage', 'lastMessageAtEpochMs', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(messageId) && existing().userId == request.auth.uid;
+    }
+
+    match /analytics/{analyticsId} {
+      allow get: if isSignedIn() && isValidId(analyticsId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(analyticsId) &&
+        incoming().keys().hasAll(['userId', 'pageId', 'period', 'followersCount', 'postsCount', 'reachCount', 'engagementRate', 'insightsPermissionAvailable', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'pageId', 'period', 'followersCount', 'postsCount', 'reachCount', 'impressionsCount', 'engagementRate', 'seriesLabels', 'seriesValues', 'topPostSummary', 'insightsPermissionAvailable', 'createdAt', 'updatedAt']) &&
+        isValidAnalytics(incoming());
+      allow update: if isSignedIn() && isValidId(analyticsId) &&
+        isValidAnalytics(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'postsCount', 'reachCount', 'impressionsCount', 'engagementRate', 'seriesLabels', 'seriesValues', 'topPostSummary', 'insightsPermissionAvailable', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(analyticsId) && existing().userId == request.auth.uid;
+    }
+
+    match /automation_settings/{userId} {
+      allow get: if isOwnerUid(userId) && isValidId(userId);
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isOwnerUid(userId) && isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'globalAutomationPaused', 'autoPublishEnabled', 'autoReplyComments', 'autoReplyMessages', 'dailyPostLimit', 'defaultDialect', 'notificationsEnabled', 'darkMode', 'language', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'globalAutomationPaused', 'autoPublishEnabled', 'autoReplyComments', 'autoReplyMessages', 'dailyPostLimit', 'defaultDialect', 'businessInfo', 'faqRules', 'notificationsEnabled', 'backendBaseUrl', 'metaAppId', 'darkMode', 'language', 'createdAt', 'updatedAt']) &&
+        isValidAutomationSettings(incoming());
+      allow update: if isOwnerUid(userId) && isValidId(userId) &&
+        isValidAutomationSettings(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['globalAutomationPaused', 'autoPublishEnabled', 'autoReplyComments', 'autoReplyMessages', 'dailyPostLimit', 'defaultDialect', 'businessInfo', 'faqRules', 'notificationsEnabled', 'backendBaseUrl', 'metaAppId', 'darkMode', 'language', 'updatedAt']);
+      allow delete: if isOwnerUid(userId) && isValidId(userId);
+    }
+
+    match /activity_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(logId) &&
+        incoming().keys().hasAll(['userId', 'action', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'pageId', 'pageName', 'postType', 'action', 'status', 'permalink', 'reason', 'postCreatedAtLabel', 'publishedAtLabel', 'createdAt', 'updatedAt']) &&
+        isValidActivityLog(incoming());
+      // Audit logs are append-only from clients; delete allowed only for owner cleanup
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(logId) && existing().userId == request.auth.uid;
+    }
+
+    match /facebook_groups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(groupId) &&
+        incoming().keys().hasAll(['userId', 'groupName', 'groupUrl', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'groupName', 'groupUrl', 'category', 'draftContent', 'targetScheduleLabel', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidFacebookGroup(incoming());
+      allow update: if isSignedIn() && isValidId(groupId) &&
+        isValidFacebookGroup(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['groupName', 'groupUrl', 'category', 'draftContent', 'targetScheduleLabel', 'notes', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(groupId) && existing().userId == request.auth.uid;
+    }
+  }
+}
